@@ -54,8 +54,8 @@ f = df[df["Segmen"].isin(f_segmen) & df["Kelompok_Income"].isin(f_income) & df["
        & df["Education"].isin(f_edu) & df["Marital_Status"].isin(f_mar)]
 
 st.title("Customer Personality Analysis — PT Santapan Nusantara Retail")
-st.caption("Dashboard menghubungkan People, Product, Promotion, dan Place. Sumber: clean_dataset.csv "
-           "(2.240 pelanggan; belanja mencakup 2 tahun terakhir). Seluruh hubungan bersifat asosiatif.")
+st.caption("Dibuat oleh: Humaira Zeanova. Sumber data: clean_dataset.csv "
+           "(2.240 pelanggan; belanja mencakup 2 tahun terakhir)")
 
 if f.empty:
     st.warning("Tidak ada pelanggan yang cocok dengan filter. Longgarkan filter di sidebar.")
@@ -76,7 +76,6 @@ with tab1:
     st.subheader("Siapa yang berbelanja paling besar, dan apa yang dibeli?")
 
     st.markdown("**1. Median total belanja menurut kelompok pendapatan dan jumlah anak**")
-    st.caption("Pertanyaan: profil mana yang bernilai belanja terbesar? (PA1)")
     g = (f.groupby(["Kelompok_Income", "Anak_total"])["Total_Spend"]
          .agg(median="median", n="count").reset_index())
     fig = px.bar(g, x="Kelompok_Income", y="median", color="Anak_total", barmode="group",
@@ -85,10 +84,8 @@ with tab1:
                                                  "Anak_total": "Jumlah anak"},
                  category_orders={"Kelompok_Income": URUT_INCOME, "Anak_total": URUT_ANAK})
     st.plotly_chart(fig)
-    st.caption("Kombinasi dengan n kecil (lihat hover) kurang stabil.")
 
     st.markdown("**2. Kontribusi kategori produk terhadap total belanja per segmen**")
-    st.caption("Pertanyaan: kategori apa yang dominan pada tiap segmen? (PA2)")
     s = f.groupby("Segmen")[list(MNT)].sum()
     kon = (s.div(s.sum(axis=1), axis=0) * 100).rename(columns=MNT).reset_index().melt(
         id_vars="Segmen", var_name="Kategori", value_name="Persen")
@@ -102,7 +99,6 @@ with tab2:
     st.subheader("Siapa yang responsif terhadap kampanye, dan apakah belanjanya lebih tinggi?")
 
     st.markdown("**3. Response rate kampanye terakhir per segmen**")
-    st.caption("Pertanyaan: segmen mana yang paling responsif? (PA3)")
     g = (f.groupby("Segmen")["Response"].agg(rate="mean", n="count").reset_index())
     g["rate"] = g["rate"] * 100
     fig = px.bar(g, x="Segmen", y="rate", text=g["rate"].round(1).astype(str) + "%", hover_data={"n": True},
@@ -112,8 +108,6 @@ with tab2:
     st.plotly_chart(fig)
 
     st.markdown("**4. Median total belanja: pernah vs tidak pernah menerima kampanye 1–5, per kelompok pendapatan**")
-    st.caption("Pertanyaan: apakah selisih belanja tetap ada pada pendapatan yang sama? "
-               "Pendapatan adalah calon confounder (PA3).")
     g = (f.groupby(["Kelompok_Income", "Pernah_Kampanye"])["Total_Spend"]
          .agg(median="median", n="count").reset_index())
     fig = px.bar(g, x="Kelompok_Income", y="median", color="Pernah_Kampanye", barmode="group",
@@ -121,14 +115,12 @@ with tab2:
                                                  "Kelompok_Income": "Kelompok pendapatan"},
                  category_orders={"Kelompok_Income": URUT_INCOME})
     st.plotly_chart(fig)
-    st.caption("Data observasional: selisih tidak membuktikan bahwa kampanye menaikkan belanja.")
 
 # ---------------------------------------------------------------- Place
 with tab3:
     st.subheader("Kanal mana yang berkaitan dengan belanja tinggi, dan bagaimana perilaku web?")
 
     st.markdown("**5. Rata-rata jumlah pembelian per kanal menurut segmen**")
-    st.caption("Pertanyaan: kanal apa yang dipakai tiap segmen? (PA4)")
     g = f.groupby("Segmen")[list(KANAL)].mean().rename(columns=KANAL).reset_index().melt(
         id_vars="Segmen", var_name="Kanal", value_name="Rata-rata pembelian")
     fig = px.bar(g, x="Segmen", y="Rata-rata pembelian", color="Kanal", barmode="group",
@@ -136,7 +128,6 @@ with tab3:
     st.plotly_chart(fig)
 
     st.markdown("**6. Kunjungan web bulan terakhir vs jumlah pembelian web**")
-    st.caption("Pertanyaan: apakah lebih banyak kunjungan berarti lebih banyak pembelian web? (PA4)")
     fig = px.scatter(f, x="NumWebVisitsMonth", y="NumWebPurchases", color="Segmen", opacity=0.45,
                      labels={"NumWebVisitsMonth": "Kunjungan web bulan terakhir",
                              "NumWebPurchases": "Jumlah pembelian web"},
