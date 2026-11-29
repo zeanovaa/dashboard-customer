@@ -65,13 +65,14 @@ st.markdown(
     """
     <style>
     div[data-testid="stMetricValue"] {font-size: 1.9rem;}
-    /* Judul tab lebih besar */
-    div[data-baseweb="tab-list"] button[data-baseweb="tab"] {padding: 0.5rem 1.4rem;}
-    div[data-baseweb="tab-list"] button[data-baseweb="tab"] p {font-size: 1.45rem; font-weight: 700;}
-    /* Tab Rekomendasi (terakhir) diberi warna berbeda */
-    div[data-baseweb="tab-list"] button[data-baseweb="tab"]:last-of-type {
-        background-color: #E9C46A; border-radius: 8px 8px 0 0; margin-left: 12px;}
-    div[data-baseweb="tab-list"] button[data-baseweb="tab"]:last-of-type p {color: #1F2937;}
+    /* Tab: font lebih besar, tidak memotong tab lain */
+    div[role="tablist"] {overflow-x: auto; gap: 0.25rem;}
+    div[role="tablist"] button[role="tab"] {padding: 0.5rem 1rem; white-space: nowrap; flex-shrink: 0;}
+    div[role="tablist"] button[role="tab"] p {font-size: 1.25rem !important; font-weight: 700 !important;}
+    /* Tab Rekomendasi (terakhir) di-highlight */
+    div[role="tablist"] button[role="tab"]:last-of-type {
+    background-color: #E9C46A; border-radius: 8px 8px 0 0; margin-left: 12px;}
+    div[role="tablist"] button[role="tab"]:last-of-type p {color: #1F2937 !important;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -202,11 +203,17 @@ if len(sub) == 0:
 
 # ----------------------------------------------------------------- KPI (3)
 k = ringkas(sub, df)
-base_web = df["NumWebPurchases"].sum() / max(df["TotalPurchases"].sum(), 1) * 100
 
 c1, c2, c3 = st.columns(3)
-with c1, st.container(border=True):
-    st.metric("Total Belanja", f"{k['total_spend']:,.0f}", f"{k['share_n']:.1f}% dari seluruh pelanggan ({k['n']:,})",
+...
+tot_kat = sub[CATS].sum()
+top_cat = tot_kat.idxmax()
+share_top = tot_kat[top_cat] / max(tot_kat.sum(), 1) * 100
+share_top_all = df[top_cat].sum() / max(df[CATS].sum().sum(), 1) * 100   # kategori yang sama, semua pelanggan
+
+with c3, st.container(border=True):
+    st.metric("Kategori Produk Dominan", CAT_LABEL[top_cat],
+              f"{share_top:.1f}% dari belanja ({share_top - share_top_all:+.1f} poin vs semua pelanggan)",
               delta_color="off")
 with c2, st.container(border=True):
     st.metric("Tingkat Respons Kampanye", f"{k['response']:.1f}%",
@@ -271,7 +278,7 @@ with p3:
 
 # ----------------------------------------------------------------- Tab 4P + Rekomendasi
 tab_people, tab_product, tab_promo, tab_place, tab_rek = st.tabs(
-    ["People", "Product", "Promotion", "Place", "Rekomendasi Tindakan"])
+    ["People", "Product", "Promotion", "Place", "💡 Rekomendasi Tindakan"])
 
 # ================================================================= PEOPLE
 with tab_people:
