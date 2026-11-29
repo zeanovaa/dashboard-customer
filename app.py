@@ -203,7 +203,6 @@ if len(sub) == 0:
 
 # ----------------------------------------------------------------- KPI (3)
 k = ringkas(sub, df)
-base_web = df["NumWebPurchases"].sum() / max(df["TotalPurchases"].sum(), 1) * 100
 
 c1, c2, c3 = st.columns(3)
 ...
