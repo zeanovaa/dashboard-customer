@@ -6,6 +6,7 @@ Prasyarat: output_stat/clean_dataset.csv (dari analisis_statistik.py), aturan_re
 """
 import inspect
 import sys
+import textwrap
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +41,8 @@ EDU_ORDER = ["Basic", "2n Cycle", "Graduation", "Master", "PhD"]
 AGE_BINS = [0, 30, 40, 50, 60, 70, 200]
 AGE_LABELS = ["< 30", "30-39", "40-49", "50-59", "60-69", "70+"]
 DARK_TXT = "#0F172A"
+# Ukuran font seragam untuk semua plot
+FS_TITLE, FS_AXIS, FS_TICK = 16, 13, 12   # judul plot, judul sumbu, label tick/angka
 
 
 # ----------------------------------------------------------------- tema (terang/gelap)
@@ -56,12 +59,11 @@ def tema() -> dict:
 
 
 T = tema()
-OUT_FONT = dict(color=T["ink"], size=13)  # label di luar batang
+OUT_FONT = dict(color=T["ink"], size=FS_TICK)  # label di luar batang
 
 st.markdown(
     """
     <style>
-    span[data-baseweb="tag"] {background-color: #3D405B !important;}
     div[data-testid="stMetricValue"] {font-size: 1.9rem;}
     /* Judul tab lebih besar */
     div[data-baseweb="tab-list"] button[data-baseweb="tab"] {padding: 0.5rem 1.4rem;}
@@ -91,21 +93,40 @@ def _lebar(fn):
 PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d"]}
 
 
-def tampil(fig, judul, key, height=370, **layout_extra):
+def _wrap(teks, lebar: int = 16) -> str:
+    """Pecah teks panjang jadi beberapa baris (<br>) agar tidak terpotong."""
+    return "<br>".join(textwrap.wrap(str(teks), lebar)) or str(teks)
+
+
+def tampil(fig, judul, key, height=400, wrap_y=False, **layout_extra):
+    """Render figure dengan ukuran judul, label sumbu, dan margin yang konsisten.
+
+    wrap_y=True : label kategori sumbu-y dipecah ke beberapa baris (untuk bar horizontal).
+    """
+    n_legend = sum(1 for t in fig.data if getattr(t, "name", None) and t.showlegend is not False)
     fig.update_layout(
         template="none",
-        title=dict(text=judul, font=dict(size=16, color=T["ink"])),
+        title=dict(text=_wrap(judul, 40), x=0, xref="container", xanchor="left",
+                   y=0.97, yref="container", yanchor="top", pad=dict(l=8, t=4),
+                   font=dict(size=FS_TITLE, color=T["ink"])),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        height=height, margin=dict(l=10, r=30, t=50, b=10),
-        font=dict(size=13, color=T["ink"]),
-        hoverlabel=dict(bgcolor=T["hover_bg"], font=dict(size=13, color=T["hover_ink"])),
-        legend=dict(orientation="h", yanchor="top", y=-0.2, x=0, font=dict(color=T["ink"])),
+        height=height,
+        margin=dict(l=20, r=50, t=85, b=110 if n_legend > 1 else 30),
+        font=dict(size=FS_TICK, color=T["ink"]),
+        hoverlabel=dict(bgcolor=T["hover_bg"], font=dict(size=FS_TICK, color=T["hover_ink"])),
+        legend=dict(orientation="h", yanchor="top", y=-0.32, x=0, font=dict(size=FS_TICK, color=T["ink"])),
         colorway=[BLUE, TEAL, AMBER, SLATE, GREEN, LAV],
     )
-    fig.update_xaxes(gridcolor=T["grid"], zerolinecolor=T["grid"], linecolor=T["grid"],
-                     tickfont=dict(color=T["ink"]), title_font=dict(color=T["ink"]))
-    fig.update_yaxes(gridcolor=T["grid"], zerolinecolor=T["grid"], linecolor=T["grid"],
-                     tickfont=dict(color=T["ink"]), title_font=dict(color=T["ink"]))
+    sumbu = dict(gridcolor=T["grid"], zerolinecolor=T["grid"], linecolor=T["grid"],
+                 automargin=True,                                   # margin menyesuaikan label
+                 tickfont=dict(size=FS_TICK, color=T["ink"]),
+                 title_font=dict(size=FS_AXIS, color=T["ink"]),
+                 title_standoff=12)                                 # jarak judul sumbu ke label tick
+    fig.update_xaxes(**sumbu)
+    fig.update_yaxes(**sumbu)
+    if wrap_y:
+        kat = list(dict.fromkeys(str(v) for tr in fig.data if tr.y is not None for v in tr.y))
+        fig.update_yaxes(tickmode="array", tickvals=kat, ticktext=[_wrap(c, 16) for c in kat])
     if layout_extra:
         fig.update_layout(**layout_extra)
     kw = {"config": PLOT_CONFIG, **_lebar(st.plotly_chart)}
@@ -138,27 +159,37 @@ df = load_data(DATA)
 edu_opts = sorted(df["Education"].unique())
 mar_opts = sorted(df["Marital_Status"].unique())
 kid_opts = sorted(int(x) for x in df["KidsTotal"].unique())
-DEFAULTS = {"f_seg": SEG, "f_inc": QUARTILES, "f_edu": edu_opts, "f_mar": mar_opts, "f_kid": kid_opts}
-for _k, _v in DEFAULTS.items():
-    st.session_state.setdefault(_k, _v)
+FILTER_OPTS = {"f_seg": SEG, "f_inc": QUARTILES, "f_edu": edu_opts, "f_mar": mar_opts, "f_kid": kid_opts}
+
+# Semua checkbox tercentang secara default (disimpan di session_state agar bisa di-reset)
+for _pre, _opts in FILTER_OPTS.items():
+    for _o in _opts:
+        st.session_state.setdefault(f"{_pre}_{_o}", True)
 
 
 def reset_filter():
-    for k, v in DEFAULTS.items():
-        st.session_state[k] = v
+    for pre, opts in FILTER_OPTS.items():
+        for o in opts:
+            st.session_state[f"{pre}_{o}"] = True
+
+
+def filter_cb(label, opts, prefix, fmt=str, expanded=False):
+    """Satu grup filter: daftar checkbox di dalam expander. Mengembalikan opsi yang dicentang."""
+    with st.sidebar.expander(label, expanded=expanded):
+        return [o for o in opts if st.checkbox(fmt(o), key=f"{prefix}_{o}")]
 
 
 st.sidebar.header("Filter")
-st.sidebar.multiselect("Segmen", SEG, key="f_seg")
-st.sidebar.multiselect("Kelompok pendapatan", QUARTILES, key="f_inc", format_func=lambda q: Q_LABEL[q])
-st.sidebar.multiselect("Pendidikan", edu_opts, key="f_edu")
-st.sidebar.multiselect("Status pernikahan", mar_opts, key="f_mar")
-st.sidebar.multiselect("Jumlah anak", kid_opts, key="f_kid")
+sel_seg = filter_cb("Segmen", SEG, "f_seg", expanded=True)
+sel_inc = filter_cb("Kelompok pendapatan", QUARTILES, "f_inc", fmt=lambda q: Q_LABEL[q], expanded=True)
+sel_edu = filter_cb("Pendidikan", edu_opts, "f_edu")
+sel_mar = filter_cb("Status pernikahan", mar_opts, "f_mar")
+sel_kid = filter_cb("Jumlah anak", kid_opts, "f_kid")
 st.sidebar.button("Reset filter", on_click=reset_filter)
 
-sub = df[df["Segmen"].isin(st.session_state["f_seg"]) & df["Income_Q"].isin(st.session_state["f_inc"])
-         & df["Education"].isin(st.session_state["f_edu"]) & df["Marital_Status"].isin(st.session_state["f_mar"])
-         & df["KidsTotal"].isin(st.session_state["f_kid"])]
+sub = df[df["Segmen"].isin(sel_seg) & df["Income_Q"].isin(sel_inc)
+         & df["Education"].isin(sel_edu) & df["Marital_Status"].isin(sel_mar)
+         & df["KidsTotal"].isin(sel_kid)]
 st.sidebar.caption(f"{len(sub):,} dari {len(df):,} pelanggan")
 
 # ----------------------------------------------------------------- header
@@ -204,12 +235,13 @@ with p1:
     fig = go.Figure(go.Pie(
         labels=segs["Segmen"], values=segs["n"], hole=0.55, sort=False, direction="clockwise",
         marker=dict(colors=[SEG_COLOR[s] for s in segs["Segmen"]]),
-        textinfo="percent", textposition="inside", insidetextfont=dict(color=DARK_TXT, size=13),
+        textinfo="percent", textposition="inside", insidetextfont=dict(color=DARK_TXT, size=FS_TICK),
         customdata=segs["avg"],
         hovertemplate=("<b>%{label}</b><br>Jumlah pelanggan: %{value:,}<br>Porsi: %{percent}"
                        "<br>Rata-rata belanja: %{customdata:,.0f}<extra></extra>")))
-    tampil(fig, "Komposisi Pelanggan per Segmen", "prof_segmen", height=360,
-           legend=dict(orientation="h", yanchor="top", y=-0.02, x=0, font=dict(size=11, color=T["ink"])))
+    tampil(fig, "Komposisi Pelanggan per Segmen", "prof_segmen",
+           legend=dict(orientation="h", yanchor="top", y=-0.02, x=0, font=dict(size=FS_TICK, color=T["ink"])),
+           margin=dict(l=20, r=20, t=85, b=110))
 with p2:
     grp = pd.cut(sub["Age"], bins=AGE_BINS, labels=AGE_LABELS, right=False)
     ag = sub.assign(grp=grp).groupby("grp", observed=False).agg(n=("ID", "size"), avg=("TotalSpend", "mean")).reset_index()
@@ -222,7 +254,7 @@ with p2:
                        "<br>Porsi: %{customdata[0]:.1f}%<br>Rata-rata belanja: %{customdata[1]:,.0f}<extra></extra>")))
     fig.update_xaxes(title="Kelompok usia (tahun)")
     fig.update_yaxes(title="Jumlah pelanggan")
-    tampil(fig, "Distribusi Kelompok Usia", "prof_usia", height=360)
+    tampil(fig, "Distribusi Kelompok Usia", "prof_usia")
 with p3:
     ed = sub.groupby("Education").agg(n=("ID", "size"), avg=("TotalSpend", "mean")).reset_index()
     ed["o"] = ed["Education"].map({e: i for i, e in enumerate(EDU_ORDER)}).fillna(99)
@@ -235,7 +267,7 @@ with p3:
                        "<br>Porsi: %{customdata[0]:.1f}%<br>Rata-rata belanja: %{customdata[1]:,.0f}<extra></extra>")))
     fig.update_yaxes(autorange="reversed")
     fig.update_xaxes(title="Jumlah pelanggan")
-    tampil(fig, "Distribusi Tingkat Pendidikan", "prof_edu", height=360)
+    tampil(fig, "Distribusi Tingkat Pendidikan", "prof_edu", wrap_y=True)
 
 # ----------------------------------------------------------------- Tab 4P + Rekomendasi
 tab_people, tab_product, tab_promo, tab_place, tab_rek = st.tabs(
@@ -258,7 +290,7 @@ with tab_people:
                            "<br>Kontribusi ke total belanja: %{customdata[1]:.1f}%<extra></extra>")))
         fig.update_yaxes(autorange="reversed")
         fig.update_xaxes(title="Rata-rata belanja per pelanggan")
-        tampil(fig, "Rata-rata Belanja per Segmen", "chart_nilai_segmen")
+        tampil(fig, "Rata-rata Belanja per Segmen", "chart_nilai_segmen", wrap_y=True)
     with b:
         q = sub.groupby("Income_Q").agg(n=("ID", "size"), avg=("TotalSpend", "mean"), med=("TotalSpend", "median"),
                                         inc=("Income", "median")).reindex(QUARTILES).dropna(subset=["n"]).reset_index()
@@ -301,7 +333,7 @@ with tab_product:
         fig.update_layout(barmode="stack")
         fig.update_xaxes(range=[0, 100], title="Porsi belanja (%)")
         fig.update_yaxes(autorange="reversed")
-        tampil(fig, "Komposisi Belanja per Segmen", "chart_komposisi")
+        tampil(fig, "Komposisi Belanja per Segmen", "chart_komposisi", wrap_y=True)
     with b:
         tot = sub[CATS].sum().sort_values(ascending=True)
         share = tot.values / max(tot.sum(), 1) * 100
@@ -312,7 +344,7 @@ with tab_product:
             hovertemplate=("<b>%{y}</b><br>Total belanja: %{x:,.0f}"
                            "<br>Porsi dari seluruh belanja: %{customdata:.1f}%<extra></extra>")))
         fig.update_xaxes(title="Total belanja 2 tahun")
-        tampil(fig, "Total Belanja per Kategori", "chart_kategori")
+        tampil(fig, "Total Belanja per Kategori", "chart_kategori", wrap_y=True)
 
 # ================================================================= PROMOTION
 with tab_promo:
@@ -330,7 +362,7 @@ with tab_promo:
                       annotation_position="top", annotation_font=dict(color=T["ink"], size=12))
         fig.update_yaxes(autorange="reversed")
         fig.update_xaxes(title="Tingkat respons (%)")
-        tampil(fig, "Tingkat Respons per Segmen", "chart_respons_segmen")
+        tampil(fig, "Tingkat Respons per Segmen", "chart_respons_segmen", wrap_y=True)
     with b:
         rc = sub.groupby("CampaignCount").agg(resp=("Response", "mean"), n=("ID", "size")).reset_index()
         small = (rc["n"] < MIN_N).to_numpy()
@@ -363,7 +395,7 @@ with tab_place:
         fig.update_layout(barmode="stack")
         fig.update_xaxes(range=[0, 100], title="Porsi pembelian (%)")
         fig.update_yaxes(autorange="reversed")
-        tampil(fig, "Porsi Kanal Pembelian per Segmen", "chart_kanal")
+        tampil(fig, "Porsi Kanal Pembelian per Segmen", "chart_kanal", wrap_y=True)
     with b:
         ratio = np.where(segs["visits"] > 0, segs["web"] / segs["visits"], 0)
         fig = go.Figure()
@@ -380,7 +412,7 @@ with tab_place:
         fig.update_layout(barmode="group")
         fig.update_yaxes(autorange="reversed")
         fig.update_xaxes(title="Rata-rata per pelanggan")
-        tampil(fig, "Kunjungan vs Pembelian Web per Segmen", "chart_web")
+        tampil(fig, "Kunjungan vs Pembelian Web per Segmen", "chart_web", wrap_y=True)
 
 # ================================================================= REKOMENDASI
 with tab_rek:
